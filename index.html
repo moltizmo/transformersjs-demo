@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Transformers.js v4 — WebGPU Demo</title>
+  <style>
+    :root {
+      --bg: #0f0f0f;
+      --surface: #1a1a2e;
+      --border: #2a2a4a;
+      --accent: #7c3aed;
+      --accent-light: #a78bfa;
+      --text: #e2e8f0;
+      --text-dim: #94a3b8;
+      --success: #22c55e;
+      --warning: #f59e0b;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      padding: 1.5rem 2rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    header h1 {
+      font-size: 1.2rem;
+      font-weight: 600;
+    }
+
+    header h1 span { color: var(--accent-light); }
+
+    .badge {
+      font-size: 0.7rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+
+    .badge-gpu { background: var(--accent); color: white; }
+    .badge-version { background: var(--border); color: var(--text-dim); }
+
+    #gpu-status {
+      margin-left: auto;
+      font-size: 0.8rem;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .dot-green { background: var(--success); }
+    .dot-yellow { background: var(--warning); }
+    .dot-red { background: #ef4444; }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 2rem;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2rem;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .panel-header {
+      padding: 1rem 1.2rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .panel-header h2 {
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .panel-body {
+      padding: 1.2rem;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .model-select {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .model-btn {
+      padding: 0.4rem 0.8rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-dim);
+      font-family: inherit;
+      font-size: 0.75rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .model-btn:hover { border-color: var(--accent); color: var(--text); }
+    .model-btn.active { border-color: var(--accent); background: var(--accent); color: white; }
+
+    .chat-messages {
+      flex: 1;
+      min-height: 300px;
+      max-height: 400px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.8rem;
+      margin-bottom: 1rem;
+      padding-right: 0.5rem;
+    }
+
+    .msg {
+      padding: 0.8rem 1rem;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      line-height: 1.5;
+      max-width: 90%;
+    }
+
+    .msg-user {
+      background: var(--accent);
+      align-self: flex-end;
+    }
+
+    .msg-ai {
+      background: var(--border);
+      align-self: flex-start;
+    }
+
+    .msg-system {
+      background: transparent;
+      border: 1px dashed var(--border);
+      color: var(--text-dim);
+      font-size: 0.75rem;
+      align-self: center;
+      text-align: center;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    input, textarea {
+      flex: 1;
+      padding: 0.6rem 1rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.85rem;
+      outline: none;
+    }
+
+    input:focus, textarea:focus { border-color: var(--accent); }
+
+    button {
+      padding: 0.6rem 1.2rem;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent);
+      color: white;
+      font-family: inherit;
+      font-size: 0.85rem;
+      cursor: pointer;
+      font-weight: 600;
+      transition: opacity 0.2s;
+    }
+
+    button:hover { opacity: 0.85; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .stats {
+      display: flex;
+      gap: 1.5rem;
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      margin-top: 0.8rem;
+    }
+
+    .stats span strong {
+      color: var(--accent-light);
+    }
+
+    .search-results {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+      flex: 1;
+      min-height: 300px;
+      max-height: 400px;
+      overflow-y: auto;
+    }
+
+    .result-item {
+      padding: 0.8rem 1rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .result-text { font-size: 0.85rem; flex: 1; }
+
+    .result-score {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--accent-light);
+      margin-left: 1rem;
+      white-space: nowrap;
+    }
+
+    .corpus-area {
+      margin-bottom: 1rem;
+    }
+
+    .corpus-area textarea {
+      width: 100%;
+      height: 120px;
+      resize: vertical;
+    }
+
+    .corpus-area label {
+      font-size: 0.75rem;
+      color: var(--text-dim);
+      display: block;
+      margin-bottom: 0.4rem;
+    }
+
+    .loading-bar {
+      height: 3px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+      margin-bottom: 1rem;
+    }
+
+    .loading-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-light));
+      width: 0%;
+      transition: width 0.3s;
+    }
+
+    .log {
+      margin-top: 1rem;
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      max-height: 60px;
+      overflow-y: auto;
+    }
+
+    @media (max-width: 768px) {
+      .container { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>⚡ <span>Transformers.js</span> v4 WebGPU</h1>
+    <span class="badge badge-version">v4.0.0-next.3</span>
+    <span class="badge badge-gpu">WebGPU</span>
+    <div id="gpu-status"><span class="dot dot-yellow"></span> Checking GPU...</div>
+  </header>
+
+  <div class="container">
+    <!-- Chat Panel -->
+    <div class="panel">
+      <div class="panel-header">
+        <h2>💬 Local LLM Chat</h2>
+        <span id="chat-model-label" class="badge badge-version">not loaded</span>
+      </div>
+      <div class="panel-body">
+        <div class="model-select">
+          <button class="model-btn active" data-model="onnx-community/Qwen2.5-0.5B-Instruct" data-quant="q4">Qwen2.5 0.5B</button>
+          <button class="model-btn" data-model="onnx-community/SmolLM2-360M-Instruct" data-quant="q4">SmolLM2 360M</button>
+        </div>
+        <div class="loading-bar"><div class="loading-bar-fill" id="chat-progress"></div></div>
+        <div class="chat-messages" id="chat-messages">
+          <div class="msg msg-system">Select a model above and start chatting. Runs 100% locally via WebGPU.</div>
+        </div>
+        <div class="input-row">
+          <input type="text" id="chat-input" placeholder="Type a message..." disabled />
+          <button id="chat-send" disabled>Send</button>
+        </div>
+        <div class="stats" id="chat-stats"></div>
+      </div>
+    </div>
+
+    <!-- Semantic Search Panel -->
+    <div class="panel">
+      <div class="panel-header">
+        <h2>🔍 Semantic Search</h2>
+        <span id="embed-model-label" class="badge badge-version">not loaded</span>
+      </div>
+      <div class="panel-body">
+        <div class="corpus-area">
+          <label>Knowledge base (one item per line):</label>
+          <textarea id="corpus">Yojanai is an AI-powered planning platform for trips, meals, and projects.
+SupplySynk uses AI to manage inventory with demand forecasting.
+Transformers.js runs ML models directly in the browser using WebGPU.
+Amazon Bedrock provides foundation models as a managed service.
+WebGPU is the successor to WebGL for GPU-accelerated computing on the web.
+Claude is Anthropic's AI assistant focused on safety and helpfulness.
+React and Next.js are popular frameworks for building web applications.
+Edge TTS provides free text-to-speech voices from Microsoft.
+MCP (Model Context Protocol) enables tool use for AI agents.
+ONNX Runtime converts models to run efficiently across platforms.</textarea>
+        </div>
+        <button id="embed-btn" style="margin-bottom: 1rem; width: 100%;">📦 Load Embedding Model &amp; Index</button>
+        <div class="loading-bar"><div class="loading-bar-fill" id="embed-progress"></div></div>
+        <div class="input-row" style="margin-bottom: 0.8rem;">
+          <input type="text" id="search-input" placeholder="Search semantically..." disabled />
+          <button id="search-btn" disabled>Search</button>
+        </div>
+        <div class="search-results" id="search-results">
+          <div class="msg msg-system">Load the embedding model, then search your knowledge base.</div>
+        </div>
+        <div class="stats" id="embed-stats"></div>
+        <div class="log" id="embed-log"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
